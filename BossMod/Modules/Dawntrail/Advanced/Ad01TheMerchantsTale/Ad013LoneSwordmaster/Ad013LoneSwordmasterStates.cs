@@ -16,6 +16,7 @@ sealed class Ad013LoneSwordmasterStates : StateMachineBuilder
             .ActivateOnEnter<WolfsCrossing>()
             .ActivateOnEnter<EchoingHush>()
             .ActivateOnEnter<EchoingHushPuddle>()
+            .ActivateOnEnter<EchoingHeatDrops>()
             .ActivateOnEnter<EchoingEight>()
             .ActivateOnEnter<StingOfTheScorpion>()
             .ActivateOnEnter<MaleficAlignment>()
