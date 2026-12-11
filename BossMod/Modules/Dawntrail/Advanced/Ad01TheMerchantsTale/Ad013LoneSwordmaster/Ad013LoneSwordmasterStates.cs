@@ -28,6 +28,7 @@ sealed class Ad013LoneSwordmasterStates : StateMachineBuilder
             .ActivateOnEnter<SilentEightCorners>()
             .ActivateOnEnter<MawOfTheWolf>()
             .ActivateOnEnter<SteelsbreathReleaseArena>()
-            .ActivateOnEnter<ChainTether>();
+            .ActivateOnEnter<ChainTether>()
+            .ActivateOnEnter<MaleficChainSequence>();
     }
 }

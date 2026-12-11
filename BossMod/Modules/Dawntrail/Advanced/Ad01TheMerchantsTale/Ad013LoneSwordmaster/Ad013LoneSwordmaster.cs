@@ -301,6 +301,15 @@ sealed class ChainTether(BossModule module) : Components.StretchTetherDuo(module
     // tether break distance dependent on when tether first gets attached?
     // can't tell who gets chained to who early since everyone gets icon
     // stack together until tethers go off then move to safe spots
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        // during the Quartering/Alignment/chain combo the automated movement is planned by MaleficChainSequence
+        if (Ad01TheMerchantsTale.AutoMode.Enabled && (Module.FindComponent<MaleficChainSequence>()?.Active ?? false))
+        {
+            return;
+        }
+        base.AddAIHints(slot, actor, assignment, hints);
+    }
 }
 sealed class MaleficPortent(BossModule module) : Components.CastCounter(module, (uint)AID.MaleficPortent)
 {

@@ -6,6 +6,7 @@
 // when automated: the holder backs off radially (tether direction unchanged) until there is ~3m between it and the boss, then stays still;
 // the receiver steps into that gap, and once the tether moved to it, stays still until the hit
 // nothing is drawn or restricted during manual play (existing MaleficPortent hints still apply)
+// NOTE: only a single tether is supported (2-player use); two simultaneous tethers (4 players) are not handled
 sealed class MaleficPortentPass(BossModule module) : BossComponent(module)
 {
     private const float Gap = 3f; // distance between boss hitbox and holder
