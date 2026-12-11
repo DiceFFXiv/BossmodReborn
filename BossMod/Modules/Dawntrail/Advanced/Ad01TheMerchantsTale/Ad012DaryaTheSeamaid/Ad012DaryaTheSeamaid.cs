@@ -5,22 +5,6 @@ sealed class SurgingCurrent(BossModule module) : Components.SimpleAOEs(module, (
 sealed class AquaBall(BossModule module) : Components.SimpleAOEs(module, (uint)AID.AquaBall, 5f);
 sealed class Hydrocannon(BossModule module) : Components.BaitAwayIcon(module, new AOEShapeRect(70f, 3f), (uint)IconID.TankLaserLockon, (uint)AID.Hydrocannon);
 sealed class HydrobulletSpread(BossModule module) : Components.SpreadFromCastTargets(module, (uint)AID.HydrobulletSpread, 15f);
-sealed class AlluringOrder(BossModule module) : Components.StatusDrivenForcedMarch(module, 3f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace)
-{
-    // draw expected AOE after forced march ends for other players?
-    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
-    {
-        // TODO: each player has icon hydrobullets that resolve after end of forced move
-        // would need to calculate expected end position of each player and check that we don't get clipped by their AOE
-        var state = State.GetValueOrDefault(actor.InstanceID);
-        if (state == null || state.PendingMoves.Count == 0)
-            return;
-
-        // march direction = facing + move.dir, so forbid facings that would march us out of the arena
-        ref var move = ref state.PendingMoves.Ref(0);
-        Arena.Bounds.Shape.AddForbiddenDirections(actor.Position - Arena.Center, -move.dir, hints, move.activation, Duration * MovementSpeed);
-    }
-}
 sealed class TidalSpout(BossModule module) : Components.StackWithCastTargets(module, (uint)AID.Tidalspout, 6f, 1, 3)
 {
     private BitMask _spreads = default;

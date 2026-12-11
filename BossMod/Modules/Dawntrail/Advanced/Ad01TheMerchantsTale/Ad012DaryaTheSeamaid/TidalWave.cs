@@ -283,7 +283,7 @@ sealed class TidalWaveSafeZones(BossModule module) : BossComponent(module)
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        if (_active && _assignments.TryGetValue(actor.InstanceID, out var zone))
+        if (AutoMode.Enabled && _active && _assignments.TryGetValue(actor.InstanceID, out var zone))
         {
             // forbidden zones (partner tether circle, puddle lanes, knockback out of bounds) still apply:
             // if the partner blocks the way, AI waits at the edge of the tether circle and continues once the partner moved away
