@@ -49,7 +49,16 @@ sealed class EchoingHeatDrops(BossModule module) : BossComponent(module)
                 _nearFarDone = false;
                 break;
             case (uint)AID._Weaponskill_EchoingHeat:
-                StartDrops(caster.Position);
+                // during the Malefic Alignment / Will of the Underworld combo the drops are planned by MaleficHeatSequence
+                if (Module.FindComponent<MaleficHeatSequence>()?.Active ?? false)
+                {
+                    _gather = null;
+                    _active = false;
+                }
+                else
+                {
+                    StartDrops(caster.Position);
+                }
                 break;
             case (uint)AID.WolfsCrossing:
                 _crosses.Add((spell.LocXZ, spell.Rotation));
