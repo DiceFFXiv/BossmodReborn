@@ -222,7 +222,7 @@ sealed class NearFarFromHeaven(BossModule module) : Components.UniformStackSprea
     }
 }
 sealed class WolfsCrossing(BossModule module) : Components.SimpleAOEs(module, (uint)AID.WolfsCrossing, new AOEShapeCross(40f, 4f));
-// 4 at a time, leaves puddles, happens 4 times, echoing eight happen at position of 1st 3 sets (up to 12 spots)
+// baited circles on every player: the first 3 rounds (Echoing Heat) leave puddles right after resolving, the 4th round (Echoing Eight) is followed by 8-way crosses from the same spots
 sealed class EchoingHush(BossModule module) : Components.SimpleAOEGroups(module, [(uint)AID.EchoingHush, (uint)AID.EchoingHush1], 8f);
 sealed class EchoingHushPuddle(BossModule module) : Components.Voidzone(module, 8f, GetPuddles)
 {
@@ -244,7 +244,30 @@ sealed class EchoingHushPuddle(BossModule module) : Components.Voidzone(module, 
         return voidzones[..index];
     }
 }
-sealed class EchoingEight(BossModule module) : Components.SimpleAOEs(module, (uint)AID.EchoingEight, new AOEShapeCross(40f, 4f));
+// Echoing Eight hits in 8 directions (cross + diagonal cross) from the bait position; each cast only describes one cross, so add the diagonal one
+// if the game ever sends separate casts for both crosses, the extra copies just overlap
+sealed class EchoingEight(BossModule module) : Components.SimpleAOEs(module, (uint)AID.EchoingEight, new AOEShapeCross(40f, 4f))
+{
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        base.OnCastStarted(caster, spell);
+        if (spell.Action.ID == WatchedAction)
+        {
+            var origin = spell.LocXZ;
+            var rotation = spell.Rotation + 45f.Degrees();
+            Casters.Add(new(Shape, origin, rotation, Module.CastFinishAt(spell), actorID: caster.InstanceID, shapeDistance: Shape.Distance(origin, rotation)));
+        }
+    }
+
+    public override void OnCastFinished(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == WatchedAction)
+        {
+            var id = caster.InstanceID;
+            Casters.RemoveAll(aoe => aoe.ActorID == id);
+        }
+    }
+}
 sealed class MawOfTheWolf(BossModule module) : Components.SimpleAOEs(module, (uint)AID.MawOfTheWolf, new AOEShapeRect(80f, 40f));
 sealed class StingOfTheScorpion(BossModule module) : Components.SingleTargetCast(module, (uint)AID.StingOfTheScorpion);
 sealed class WaitingWounds(BossModule module) : Components.SimpleAOEs(module, (uint)AID.WaitingWounds, 10f, 6);
