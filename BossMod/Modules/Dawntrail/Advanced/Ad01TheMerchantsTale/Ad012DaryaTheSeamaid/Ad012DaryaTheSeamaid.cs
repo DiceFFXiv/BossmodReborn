@@ -10,9 +10,15 @@ sealed class AlluringOrder(BossModule module) : Components.StatusDrivenForcedMar
     // draw expected AOE after forced march ends for other players?
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        // TODO: add AI hints so it doesn't run out of arena
-        // each player has icon hydrobullets that resolve after end of forced move
+        // TODO: each player has icon hydrobullets that resolve after end of forced move
         // would need to calculate expected end position of each player and check that we don't get clipped by their AOE
+        var state = State.GetValueOrDefault(actor.InstanceID);
+        if (state == null || state.PendingMoves.Count == 0)
+            return;
+
+        // march direction = facing + move.dir, so forbid facings that would march us out of the arena
+        ref var move = ref state.PendingMoves.Ref(0);
+        Arena.Bounds.Shape.AddForbiddenDirections(actor.Position - Arena.Center, -move.dir, hints, move.activation, Duration * MovementSpeed);
     }
 }
 sealed class TidalSpout(BossModule module) : Components.StackWithCastTargets(module, (uint)AID.Tidalspout, 6f, 1, 3)
