@@ -16,27 +16,6 @@ sealed class CurseOfCompanionshipSolitude(BossModule module) : Components.Status
 
 sealed class SpurningFlames(BossModule module) : Components.RaidwideCast(module, (uint)AID.SpurningFlames);
 sealed class ImpassionedSpark(BossModule module) : Components.SimpleAOEs(module, (uint)AID.ImpassionedSparks3, 8f);
-sealed class BurningPillar(BossModule module) : Components.SimpleAOEs(module, (uint)AID.BurningPillar, 10f);
-sealed class SparkPuddle(BossModule module) : Components.Voidzone(module, 10f, GetPuddles)
-{
-    private static Actor[] GetPuddles(BossModule module)
-    {
-        var enemies = module.Enemies((uint)OID.SparkPuddle);
-        var count = enemies.Count;
-        var index = 0;
-        var puddles = new Actor[count];
-        for (var i = 0; i < count; ++i)
-        {
-            var z = enemies[i];
-            if (z.EventState != 7)
-            {
-                puddles[index++] = z;
-            }
-        }
-        return puddles[..index];
-    }
-}
-
 sealed class FireWell(BossModule module) : Components.StackWithIcon(module, (uint)IconID.Stack, (uint)AID.FireWell, 6f, 3d);
 
 sealed class ScouringScorn(BossModule module) : Components.RaidwideCast(module, (uint)AID.ScouringScorn);
