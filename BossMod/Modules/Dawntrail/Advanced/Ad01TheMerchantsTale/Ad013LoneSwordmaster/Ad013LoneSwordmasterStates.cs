@@ -8,6 +8,7 @@ sealed class Ad013LoneSwordmasterStates : StateMachineBuilder
             .ActivateOnEnter<DebuffTracker>()
             .ActivateOnEnter<SteelsbreathRelease>()
             .ActivateOnEnter<MaleficPortent>()
+            .ActivateOnEnter<MaleficPortentPass>()
             .ActivateOnEnter<LashOfLight>()
             .ActivateOnEnter<UnyieldingWill>()
             .ActivateOnEnter<HeavensConfluence>()
