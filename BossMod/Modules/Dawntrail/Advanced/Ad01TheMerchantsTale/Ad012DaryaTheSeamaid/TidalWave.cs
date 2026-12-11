@@ -236,6 +236,9 @@ sealed class TidalWaveSafeZones(BossModule module) : BossComponent(module)
     private const float TieMargin = 2f; // positions may differ slightly between clients, treat small differences as a tie
     private const float LaneLength = 30f; // same as the forbidden lanes in TidalWave AI hints
     private const float PuddleHalfSize = 4f;
+    private const float NormalSpeed = 6f; // movement speed without sprint
+    private const float DetourFactor = 1.3f; // path is usually longer than a straight line due to partner tether and puddles
+    private const double SprintTimeMargin = 1d; // seconds
 
     private readonly TidalWave _kb = module.FindComponent<TidalWave>()!;
     private readonly SeaShackles _shackles = module.FindComponent<SeaShackles>()!;
@@ -284,7 +287,19 @@ sealed class TidalWaveSafeZones(BossModule module) : BossComponent(module)
         {
             // forbidden zones (partner tether circle, puddle lanes, knockback out of bounds) still apply:
             // if the partner blocks the way, AI waits at the edge of the tether circle and continues once the partner moved away
-            hints.GoalZones.Add(AIHints.GoalProximity(_targets[zone], 60f, 100f));
+            var target = _targets[zone];
+            hints.GoalZones.Add(AIHints.GoalProximity(target, 60f, 100f));
+
+            // sprint if we probably won't make it before the knockback at normal speed
+            if (_kb.Casters.Count != 0)
+            {
+                var remaining = (_kb.Casters[0].Activation - WorldState.CurrentTime).TotalSeconds - SprintTimeMargin;
+                var travel = (target - actor.Position).Length() / NormalSpeed * DetourFactor;
+                if (travel > remaining)
+                {
+                    hints.ActionsToExecute.Push(ActionDefinitions.IDSprint, actor, ActionQueue.Priority.High);
+                }
+            }
         }
     }
 
