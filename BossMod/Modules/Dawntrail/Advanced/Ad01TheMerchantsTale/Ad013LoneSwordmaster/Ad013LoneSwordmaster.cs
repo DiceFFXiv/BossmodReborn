@@ -245,6 +245,7 @@ sealed class EchoingHushPuddle(BossModule module) : Components.Voidzone(module, 
     }
 }
 sealed class EchoingEight(BossModule module) : Components.SimpleAOEs(module, (uint)AID.EchoingEight, new AOEShapeCross(40f, 4f));
+sealed class MawOfTheWolf(BossModule module) : Components.SimpleAOEs(module, (uint)AID.MawOfTheWolf, new AOEShapeRect(80f, 40f));
 sealed class StingOfTheScorpion(BossModule module) : Components.SingleTargetCast(module, (uint)AID.StingOfTheScorpion);
 sealed class WaitingWounds(BossModule module) : Components.SimpleAOEs(module, (uint)AID.WaitingWounds, 10f, 6);
 sealed class SteelsbreathReleaseArena(BossModule module) : Components.GenericAOEs(module)

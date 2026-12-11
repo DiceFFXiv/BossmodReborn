@@ -5,7 +5,7 @@ sealed class SurgingCurrent(BossModule module) : Components.SimpleAOEs(module, (
 sealed class AquaBall(BossModule module) : Components.SimpleAOEs(module, (uint)AID.AquaBall, 5f);
 sealed class Hydrocannon(BossModule module) : Components.BaitAwayIcon(module, new AOEShapeRect(70f, 3f), (uint)IconID.TankLaserLockon, (uint)AID.Hydrocannon);
 sealed class HydrobulletSpread(BossModule module) : Components.SpreadFromCastTargets(module, (uint)AID.HydrobulletSpread, 15f);
-sealed class AlluringOrder(BossModule module) : Components.StatusDrivenForcedMarch(module, 3f, default, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace)
+sealed class AlluringOrder(BossModule module) : Components.StatusDrivenForcedMarch(module, 3f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace)
 {
     // draw expected AOE after forced march ends for other players?
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)

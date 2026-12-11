@@ -6,6 +6,7 @@ sealed class PariOfPlentyStates : StateMachineBuilder
     {
         TrivialPhase()
             .ActivateOnEnter<HeatBurst>()
+            .ActivateOnEnter<ParisCurse>()
             .ActivateOnEnter<FireFlight>()
             .ActivateOnEnter<BurningGleam>()
             .ActivateOnEnter<CharmedChains>()

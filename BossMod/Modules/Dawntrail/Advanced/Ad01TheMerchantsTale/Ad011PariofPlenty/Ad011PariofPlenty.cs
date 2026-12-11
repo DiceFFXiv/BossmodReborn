@@ -2,6 +2,8 @@
 
 sealed class HeatBurst(BossModule module) : Components.RaidwideCast(module, (uint)AID.HeatBurst);
 
+sealed class ParisCurse(BossModule module) : Components.RaidwideCast(module, (uint)AID.ParisCurse);
+
 sealed class BurningGleam(BossModule module) : Components.SimpleAOEGroups(module, [(uint)AID.BurningGleam, (uint)AID.BurningGleam1, (uint)AID.BurningGleam2], new AOEShapeCross(40f, 5f));
 
 sealed class CharmedChains(BossModule module) : Components.Chains(module, (uint)TetherID.CharmedChain);
