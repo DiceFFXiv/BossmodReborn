@@ -1,25 +1,45 @@
 ﻿namespace BossMod.Dawntrail.Advanced.Ad01TheMerchantsTale.Ad011PariofPlenty;
 
-// Fell Spark (during the four half-room cleaves): boss tethers a player, every hit on the tethered player applies Dark Resistance Down,
+// Fell Spark (during the four half-room cleaves, Wheel of Fireflight): boss tethers a player, every hit on the tethered player applies Dark Resistance Down,
 // a second hit while the debuff is active is lethal; debuff duration depends on party size, so the same player may take the tether again later
 // all players rank the party by (remaining debuff time, instance ID), players without the debuff count as 0s; the top ranked player should hold the tether
 // the receiver is chosen once, when the current holder receives the debuff, and kept until the tether moves (re-chosen if the receiver dies)
-// interception only works reliably with lag if both players stand still: the holder keeps 2.9m from the boss hitbox (backing off along the tether if closer,
-// e.g. right after taking it near the boss center) and stays in place once a receiver is chosen until the tether is taken,
-// the receiver walks onto the tether line 1m from the boss center ignoring AOEs and stays there until the tether moves to them
-// (2.9m stays inside max melee range so attacking doesn't pull the holder back and forth; 1m from the center keeps the receiver away from other tether lines later)
+//
+// when automated, everyone follows a fixed choreography so the tether never jumps to someone by accident; coordinates: boss center = origin,
+// x = east, y = north, r = boss hitbox radius, angles from +x counterclockwise; s = +1 if the next half-room cleave leaves north safe, -1 for south
+// (only north/south cleaves are handled; for east/west the same layout would be rotated by 90 degrees)
+// - gather: once the side of the first cleave is known, everyone goes to (0, s*r)
+// - spread: when everyone arrived (or after a timeout), the holder goes to H = (r, s*45deg), everyone else to O = (r, s*105deg); stay still there
+// - pass: after a hit, the receiver goes to the middle between boss and holder; holder and everyone else stay still until the tether moves
+// - after the pass: the new holder goes to H, the previous holder goes to (0, y of H) (straight west), everyone else stays still until the new holder arrived;
+//   then the next cleave's side is used for the next spread (new holder to H, everyone else to O)
+// dashes are forbidden from the first tether until the 4th tether hit; casts are allowed, but cancelled whenever we have to move
 sealed class FellSpark(BossModule module) : BossComponent(module)
 {
     private const double TieMargin = 0.5d; // remaining times differ slightly between clients, treat small differences as a tie
-    private const float InterceptTolerance = 0.5f;
-    private const float HolderClearance = 1.5f; // don't try to intercept right on top of the holder
-    private const float ReceiverDistance = 1f; // receiver stands this far from the boss center
-    private const float HolderGap = 2.9f; // holder keeps this distance between the boss hitbox and itself (just inside max melee range)
-    private const float HolderGapTolerance = 0.3f;
+    private const float ArrivalTolerance = 0.5f;
+    private const double GatherTimeout = 5d;
+    private const double ArrivalTimeout = 3d;
+    private const int Hits = 4;
+
+    private enum Phase { None, WaitSide, Gather, Spread, AfterPass }
 
     private Actor? _holder;
     private Actor? _source;
     private Actor? _receiver;
+    private Actor? _lastHolder;
+    private Actor? _passer; // previous holder right after a pass
+
+    private Phase _phase;
+    private int _hits;
+    private float _side; // +1 north safe, -1 south safe
+    private DateTime _phaseStart;
+
+    private void SetPhase(Phase phase)
+    {
+        _phase = phase;
+        _phaseStart = WorldState.CurrentTime;
+    }
 
     public override void Update()
     {
@@ -31,6 +51,33 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         {
             ChooseReceiver();
         }
+
+        var now = WorldState.CurrentTime;
+        switch (_phase)
+        {
+            case Phase.WaitSide:
+                if (NextSafeSide() is float side)
+                {
+                    _side = side;
+                    SetPhase(Phase.Gather);
+                }
+                break;
+            case Phase.Gather:
+                if (_source != null && (AllAt(GatherPoint()) || now > _phaseStart.AddSeconds(GatherTimeout)))
+                {
+                    SetPhase(Phase.Spread);
+                }
+                break;
+            case Phase.AfterPass:
+                var arrived = _holder == null || _source == null || (_holder.Position - HolderSpot()).LengthSq() <= ArrivalTolerance * ArrivalTolerance;
+                if ((arrived || now > _phaseStart.AddSeconds(ArrivalTimeout)) && NextSafeSide() is float next)
+                {
+                    _side = next;
+                    _passer = null;
+                    SetPhase(Phase.Spread);
+                }
+                break;
+        }
     }
 
     public override void OnTethered(Actor source, in ActorTetherInfo tether)
@@ -40,18 +87,38 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
             return;
         }
         var (player, enemy) = Raid.FindSlot(source.InstanceID) >= 0 ? (source, target) : (target, source);
+        var passed = _receiver != null && player == _receiver;
         _holder = player;
         _source = enemy;
         _receiver = null; // tether moved, a new receiver is chosen when the new holder gets hit
+        if (_phase == Phase.None)
+        {
+            _hits = 0;
+            SetPhase(Phase.WaitSide);
+        }
+        else if (passed && _phase == Phase.Spread)
+        {
+            _passer = _lastHolder;
+            SetPhase(Phase.AfterPass);
+        }
     }
 
     public override void OnUntethered(Actor source, in ActorTetherInfo tether)
     {
         if (tether.ID == (uint)TetherID.FellSpark && (source == _holder || tether.Target == _holder?.InstanceID))
         {
+            _lastHolder = _holder;
             _holder = null;
             _source = null;
-            _receiver = null;
+        }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.FellSpark && _phase != Phase.None && ++_hits >= Hits)
+        {
+            SetPhase(Phase.None); // last hit: choreography over
+            _passer = null;
         }
     }
 
@@ -80,40 +147,90 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         }
     }
 
+    // side (+1 north, -1 south) left safe by the next queued half-room cleave, null if not known yet
+    private float? NextSafeSide()
+    {
+        var wheel = Module.FindComponent<WheelOfFireflight>();
+        if (wheel == null || wheel.Pending.Length == 0)
+        {
+            return null;
+        }
+        return wheel.Pending[0].Rotation.ToDirection().Z > 0f ? 1f : -1f; // cone facing south (+Z) hits the south half
+    }
+
+    // layout point (x east, y north) relative to the boss center
+    private WPos Point(float x, float y) => Module.PrimaryActor.Position + new WDir(x, -y);
+    private WPos Polar(float deg) => Point(R * MathF.Cos(deg.Degrees().Rad), R * MathF.Sin(deg.Degrees().Rad));
+    private float R => Module.PrimaryActor.HitboxRadius;
+    private WPos GatherPoint() => Point(0f, _side * R);
+    private WPos HolderSpot() => Polar(_side * 45f);
+    private WPos OthersSpot() => Polar(_side * 105f);
+
+    private bool AllAt(WPos spot)
+    {
+        foreach (var p in Raid.WithoutSlot(false, true, true))
+        {
+            if ((p.Position - spot).LengthSq() > ArrivalTolerance * ArrivalTolerance)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private WPos? Destination(Actor actor)
+    {
+        switch (_phase)
+        {
+            case Phase.Gather:
+                return GatherPoint();
+            case Phase.Spread:
+                if (_receiver != null && _holder != null && _source != null && actor != _holder)
+                {
+                    // pass: receiver steps between boss and holder, everyone else freezes
+                    return actor == _receiver ? new WPos((_source.Position.X + _holder.Position.X) * 0.5f, (_source.Position.Z + _holder.Position.Z) * 0.5f) : actor.Position;
+                }
+                if (_receiver != null)
+                {
+                    return actor.Position; // holder waits for the tether to be taken
+                }
+                return actor == _holder ? HolderSpot() : OthersSpot();
+            case Phase.AfterPass:
+                if (actor == _holder)
+                {
+                    return HolderSpot();
+                }
+                if (actor == _passer)
+                {
+                    return Point(0f, _side * R * MathF.Sqrt(0.5f));
+                }
+                return actor.Position; // not involved: freeze until the new holder arrived
+        }
+        return null;
+    }
+
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        if (!AutoMode.Enabled || _holder == null || _source == null)
+        if (!AutoMode.Enabled || _phase == Phase.None)
         {
             return;
         }
-        if (actor == _holder)
+        hints.ForbidDashes = true;
+        if (Destination(actor) is not WPos dest)
         {
-            // keep 2.9m between the boss hitbox and us while holding, so the receiver has room on the tether (a player who just took the tether stands near the boss center)
-            var toHolder = actor.Position - _source.Position;
-            var dist = toHolder.Length();
-            var gap = dist - _source.HitboxRadius;
-            if (dist > 0.1f && gap < HolderGap - HolderGapTolerance)
-            {
-                // back off along the tether (direction unchanged), even through AOEs
-                var target = _source.Position + (_source.HitboxRadius + HolderGap) * (toHolder / dist);
-                hints.ForcedMovement = (target - actor.Position).ToVec3();
-            }
-            else if (_receiver != null)
-            {
-                // stay in place even if standing in an AOE, otherwise the receiver can't take the tether
-                hints.ForcedMovement = new(0f);
-            }
-            else
-            {
-                // no receiver yet: move freely, but don't come closer to the boss again
-                hints.AddForbiddenZone(new SDCircle(_source.Position, _source.HitboxRadius + HolderGap - HolderGapTolerance));
-            }
+            return;
         }
-        else if (actor == _receiver)
+        var offset = dest - actor.Position;
+        if (offset.LengthSq() > ArrivalTolerance * ArrivalTolerance)
         {
-            // walk onto the tether line even through AOEs, then stay in place until the tether moves to us
-            var offset = InterceptPoint(actor) - actor.Position;
-            hints.ForcedMovement = offset.LengthSq() > InterceptTolerance * InterceptTolerance ? offset.ToVec3() : new(0f);
+            // move straight there (ignoring the AI's own positioning), cancelling any cast
+            hints.ForcedMovement = offset.ToVec3();
+            hints.MaxCastTime = 0f;
+            hints.ForceCancelCastMechanic = true;
+        }
+        else
+        {
+            hints.ForcedMovement = new(0f);
         }
     }
 
@@ -124,10 +241,6 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
             return;
         }
         Arena.AddLine(_source.Position, _holder.Position, _receiver != null ? Colors.Danger : Colors.Safe);
-        if (pc == _receiver)
-        {
-            Arena.ZoneCircleOutline(InterceptPoint(pc), 1f, Colors.Safe);
-        }
     }
 
     public override PlayerPriority CalcPriority(int pcSlot, Actor pc, int playerSlot, Actor player, ref uint customColor)
@@ -174,21 +287,4 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
 
     private double RemainingDebuff(Actor actor)
         => actor.FindStatus((uint)SID.DarkResistanceDown) is ActorStatus s ? Math.Max(0d, (s.ExpireAt - WorldState.CurrentTime).TotalSeconds) : 0d;
-
-    // point on the tether 1m from the boss center, kept a bit away from the holder
-    private WPos InterceptPoint(Actor receiver)
-    {
-        var from = _source!.Position;
-        var to = _holder!.Position;
-        var dir = to - from;
-        var length = dir.Length();
-        if (length < 0.01f)
-        {
-            return from;
-        }
-        dir /= length;
-        // stand on the tether 1m from the boss center (not next to the holder); if the holder is too close for that, take the middle
-        var t = Math.Min(ReceiverDistance, Math.Max(length - HolderClearance, length * 0.5f));
-        return from + t * dir;
-    }
 }

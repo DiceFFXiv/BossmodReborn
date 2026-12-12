@@ -13,6 +13,9 @@ sealed class WheelOfFireflight(BossModule module) : Components.GenericAOEs(modul
         return len == 0 ? [] : aoes[..1];
     }
 
+    // all queued cleaves (first = next one), used by FellSpark to plan positions
+    public ReadOnlySpan<AOEInstance> Pending => CollectionsMarshal.AsSpan(_aoes);
+
     private bool _startLeft = false;
     private Angle _currentRot = default;
     private uint _prevIcon = default;
