@@ -9,17 +9,15 @@
 // x = east, y = north, r = boss hitbox radius, angles from +x counterclockwise; s = +1 if the next half-room cleave leaves north safe, -1 for south
 // (only north/south cleaves are handled; for east/west the same layout would be rotated by 90 degrees)
 // - gather: once the side of the first cleave is known, everyone goes to (0, s*r)
-// - spread: when everyone arrived (or after a timeout), the holder goes to H = (r, s*45deg), everyone else to O = (r, s*105deg); stay still there
+// - spread: when everyone arrived (no timeout), the holder goes to H = (r, s*45deg), everyone else to O = (r, s*105deg); stay still there
 // - pass: after a hit, the receiver goes to the middle between boss and holder; holder and everyone else stay still until the tether moves
-// - after the pass: the new holder goes to H, the previous holder goes to (0, y of H) (straight west), everyone else stays still until the new holder arrived;
+// - after the pass: the new holder goes to H, the previous holder goes to (0, y of H) (straight west), everyone else stays still until the new holder arrived (no timeout);
 //   then the next cleave's side is used for the next spread (new holder to H, everyone else to O)
 // dashes are forbidden from the first tether until the 4th tether hit; casts are allowed, but cancelled whenever we have to move
 sealed class FellSpark(BossModule module) : BossComponent(module)
 {
     private const double TieMargin = 0.5d; // remaining times differ slightly between clients, treat small differences as a tie
     private const float ArrivalTolerance = 0.5f;
-    private const double GatherTimeout = 5d;
-    private const double ArrivalTimeout = 3d;
     private const int Hits = 4;
 
     private enum Phase { None, WaitSide, Gather, Spread, AfterPass }
@@ -33,13 +31,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     private Phase _phase;
     private int _hits;
     private float _side; // +1 north safe, -1 south safe
-    private DateTime _phaseStart;
-
-    private void SetPhase(Phase phase)
-    {
-        _phase = phase;
-        _phaseStart = WorldState.CurrentTime;
-    }
+    private void SetPhase(Phase phase) => _phase = phase;
 
     public override void Update()
     {
@@ -52,7 +44,6 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
             ChooseReceiver();
         }
 
-        var now = WorldState.CurrentTime;
         switch (_phase)
         {
             case Phase.WaitSide:
@@ -63,14 +54,14 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
                 }
                 break;
             case Phase.Gather:
-                if (_source != null && (AllAt(GatherPoint()) || now > _phaseStart.AddSeconds(GatherTimeout)))
+                if (_source != null && AllAt(GatherPoint()))
                 {
                     SetPhase(Phase.Spread);
                 }
                 break;
             case Phase.AfterPass:
                 var arrived = _holder == null || _source == null || (_holder.Position - HolderSpot()).LengthSq() <= ArrivalTolerance * ArrivalTolerance;
-                if ((arrived || now > _phaseStart.AddSeconds(ArrivalTimeout)) && NextSafeSide() is float next)
+                if (arrived && NextSafeSide() is float next)
                 {
                     _side = next;
                     _passer = null;
