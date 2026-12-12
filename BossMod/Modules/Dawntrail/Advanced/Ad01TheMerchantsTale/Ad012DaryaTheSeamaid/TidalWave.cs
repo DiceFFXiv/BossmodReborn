@@ -1,8 +1,10 @@
 ﻿namespace BossMod.Dawntrail.Advanced.Ad01TheMerchantsTale.Ad012DaryaTheSeamaid;
 
-// based on the Another Merchant's Tale implementation (Criterion/C01AMT/C011DaryaTheSeaMaid/SeaShackles.cs): same distance and timing
+// based on the Another Merchant's Tale implementation (Criterion/C01AMT/C011DaryaTheSeaMaid/SeaShackles.cs): same distance, but in the advanced version
+// the chain becomes dangerous ~3s after it appears and stays dangerous until it disappears (AMT: 28s, which made the AI ignore the chain distance
+// in favour of earlier danger zones such as the Tidal Wave knockback)
 // unlike there, the advanced version only has 'too close' and 'distance is correct' tethers
-sealed class SeaShackles(BossModule module) : Components.StretchTetherDuo(module, minimumDistance: 16f, activationDelay: 28d, tetherIDBad: (uint)TetherID.TetherBad, tetherIDGood: (uint)TetherID.TetherGood)
+sealed class SeaShackles(BossModule module) : Components.StretchTetherDuo(module, minimumDistance: 16f, activationDelay: 3d, tetherIDBad: (uint)TetherID.TetherBad, tetherIDGood: (uint)TetherID.TetherGood)
 {
     public Actor? Partner(Actor actor)
     {
@@ -436,5 +438,61 @@ sealed class TidalWaveSafeZones(BossModule module) : BossComponent(module)
             }
         }
         return best;
+    }
+}
+
+// after the Sea Shackles sequence (2nd Tidal Wave resolved and all chains gone), the player the boss is targeting brings the boss back to the arena center
+// when automated only; ends when the boss starts its next cast
+sealed class BossRecenter(BossModule module) : BossComponent(module)
+{
+    private bool _inSequence;
+    private bool _active;
+    private int _tidalWaves;
+    private DateTime _lastTidalWave;
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (caster != Module.PrimaryActor)
+        {
+            return;
+        }
+        _active = false; // any new boss cast ends the recentering
+        if (spell.Action.ID == (uint)AID._Ability_SeaShackles)
+        {
+            _inSequence = true;
+            _tidalWaves = 0;
+        }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.TidalWave && _inSequence)
+        {
+            var now = WorldState.CurrentTime;
+            if (now > _lastTidalWave.AddSeconds(1d))
+            {
+                ++_tidalWaves;
+            }
+            _lastTidalWave = now;
+        }
+    }
+
+    public override void Update()
+    {
+        if (_inSequence && _tidalWaves >= 2 && (Module.FindComponent<SeaShackles>()?.CurrentBaits.Count ?? 0) == 0)
+        {
+            _inSequence = false;
+            _active = true;
+        }
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (AutoMode.Enabled && _active && Module.PrimaryActor.TargetID == actor.InstanceID)
+        {
+            // stand in the center, the boss follows; danger zones still take priority
+            hints.GoalZones.Add(AIHints.GoalProximity(Arena.Center, 60f, 100f));
+            hints.GoalZones.Add(AIHints.GoalProximity(Arena.Center, 3f, 1000f));
+        }
     }
 }
