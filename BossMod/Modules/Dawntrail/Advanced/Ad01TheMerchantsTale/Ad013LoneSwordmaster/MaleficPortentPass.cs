@@ -3,16 +3,17 @@
 // Malefic Portent: a single tether (player -> boss) marks which side of the holder will be hit; if that side is one of the holder's weak points,
 // someone whose weak points don't include that side has to take the tether
 // receiver = alive party member with the smallest instance ID among those safe for the tether side (same result on every client), locked until resolution
-// when automated: the holder backs off radially (tether direction unchanged) until there is ~3m between it and the boss, then stays still;
-// the receiver steps onto the tether on the edge of the boss hitbox, and once the tether moved to it, stays still until the hit
+// when automated: the holder backs off radially (tether direction unchanged) until there is 2.9m between it and the boss hitbox, then stays still;
+// the receiver steps onto the tether 1m from the boss center, and once the tether moved to it, stays still until the hit
+// (holder gap 2.9m stays inside max melee range so attacking doesn't pull the holder back and forth)
 // nothing is drawn or restricted during manual play (existing MaleficPortent hints still apply)
 // NOTE: only a single tether is supported (2-player use); two simultaneous tethers (4 players) are not handled
 sealed class MaleficPortentPass(BossModule module) : BossComponent(module)
 {
-    private const float Gap = 3f; // distance between boss hitbox and holder
+    private const float Gap = 2.9f; // distance between boss hitbox and holder (just inside max melee range)
     private const float GapTolerance = 0.3f;
     private const float InterceptTolerance = 0.5f;
-    private const float InterceptGap = 0f; // receiver stands this far outside the boss hitbox (0 = right on its edge)
+    private const float ReceiverDistance = 1f; // receiver stands this far from the boss center
 
     private readonly DebuffTracker _debuffs = module.FindComponent<DebuffTracker>()!;
     private uint _tetherID;
@@ -157,8 +158,8 @@ sealed class MaleficPortentPass(BossModule module) : BossComponent(module)
         }
         else if (actor == _receiver)
         {
-            // step onto the tether on the edge of the boss hitbox (the middle of the gap while the holder is still backing off)
-            var intercept = boss.Position + (boss.HitboxRadius + Math.Min(InterceptGap, Math.Max(0.1f, 0.5f * gap))) * dir;
+            // step onto the tether 1m from the boss center (halfway to the holder if it is even closer)
+            var intercept = boss.Position + Math.Min(ReceiverDistance, 0.5f * dist) * dir;
             var offset = intercept - actor.Position;
             hints.ForcedMovement = offset.LengthSq() > InterceptTolerance * InterceptTolerance ? offset.ToVec3() : new(0f);
         }

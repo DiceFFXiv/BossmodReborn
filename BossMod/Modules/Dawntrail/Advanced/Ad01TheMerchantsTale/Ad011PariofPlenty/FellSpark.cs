@@ -4,16 +4,17 @@
 // a second hit while the debuff is active is lethal; debuff duration depends on party size, so the same player may take the tether again later
 // all players rank the party by (remaining debuff time, instance ID), players without the debuff count as 0s; the top ranked player should hold the tether
 // the receiver is chosen once, when the current holder receives the debuff, and kept until the tether moves (re-chosen if the receiver dies)
-// interception only works reliably with lag if both players stand still: the holder keeps ~3m from the boss hitbox (backing off along the tether if closer,
-// e.g. right after taking it on the hitbox edge) and stays in place once a receiver is chosen until the tether is taken,
-// the receiver walks onto the tether line on the edge of the boss hitbox ignoring AOEs and stays there until the tether moves to them
+// interception only works reliably with lag if both players stand still: the holder keeps 2.9m from the boss hitbox (backing off along the tether if closer,
+// e.g. right after taking it near the boss center) and stays in place once a receiver is chosen until the tether is taken,
+// the receiver walks onto the tether line 1m from the boss center ignoring AOEs and stays there until the tether moves to them
+// (2.9m stays inside max melee range so attacking doesn't pull the holder back and forth; 1m from the center keeps the receiver away from other tether lines later)
 sealed class FellSpark(BossModule module) : BossComponent(module)
 {
     private const double TieMargin = 0.5d; // remaining times differ slightly between clients, treat small differences as a tie
     private const float InterceptTolerance = 0.5f;
     private const float HolderClearance = 1.5f; // don't try to intercept right on top of the holder
-    private const float InterceptGap = 0f; // receiver stands this far outside the boss hitbox (0 = right on its edge)
-    private const float HolderGap = 3f; // holder keeps this distance between the boss hitbox and itself
+    private const float ReceiverDistance = 1f; // receiver stands this far from the boss center
+    private const float HolderGap = 2.9f; // holder keeps this distance between the boss hitbox and itself (just inside max melee range)
     private const float HolderGapTolerance = 0.3f;
 
     private Actor? _holder;
@@ -87,7 +88,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         }
         if (actor == _holder)
         {
-            // keep ~3m between the boss hitbox and us while holding, so the receiver has room on the tether (a player who just took the tether stands on the hitbox edge)
+            // keep 2.9m between the boss hitbox and us while holding, so the receiver has room on the tether (a player who just took the tether stands near the boss center)
             var toHolder = actor.Position - _source.Position;
             var dist = toHolder.Length();
             var gap = dist - _source.HitboxRadius;
@@ -174,7 +175,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     private double RemainingDebuff(Actor actor)
         => actor.FindStatus((uint)SID.DarkResistanceDown) is ActorStatus s ? Math.Max(0d, (s.ExpireAt - WorldState.CurrentTime).TotalSeconds) : 0d;
 
-    // closest point to the receiver on the tether, kept a bit away from the holder and outside the boss hitbox
+    // point on the tether 1m from the boss center, kept a bit away from the holder
     private WPos InterceptPoint(Actor receiver)
     {
         var from = _source!.Position;
@@ -186,8 +187,8 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
             return from;
         }
         dir /= length;
-        // stand on the tether on the edge of the boss hitbox (not next to the holder); if the holder is too close for that, take the middle
-        var t = Math.Min(_source.HitboxRadius + InterceptGap, Math.Max(length - HolderClearance, length * 0.5f));
+        // stand on the tether 1m from the boss center (not next to the holder); if the holder is too close for that, take the middle
+        var t = Math.Min(ReceiverDistance, Math.Max(length - HolderClearance, length * 0.5f));
         return from + t * dir;
     }
 }
