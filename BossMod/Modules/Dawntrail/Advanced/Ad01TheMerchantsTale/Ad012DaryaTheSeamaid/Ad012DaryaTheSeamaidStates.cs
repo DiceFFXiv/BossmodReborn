@@ -18,6 +18,7 @@ sealed class Ad012DaryaTheSeamaidStates : StateMachineBuilder
             .ActivateOnEnter<Hydrobullet>()
             .ActivateOnEnter<SeaShackles>()
             .ActivateOnEnter<AquaSpear>()
+            .ActivateOnEnter<AquaSpearGather>()
             .ActivateOnEnter<TidalWave>()
             .ActivateOnEnter<TidalWaveSafeZones>()
             .ActivateOnEnter<BossRecenter>()

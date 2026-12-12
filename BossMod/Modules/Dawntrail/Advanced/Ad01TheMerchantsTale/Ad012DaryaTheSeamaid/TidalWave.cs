@@ -496,3 +496,46 @@ sealed class BossRecenter(BossModule module) : BossComponent(module)
         }
     }
 }
+
+// Aqua Spear: when the boss starts casting it, everyone walks towards the center tile of the 5x5 grid (8m tiles) so it is in time for the following
+// chains + Tidal Wave; each player stops as soon as it is inside the center tile, and everyone stops as soon as a chain attaches
+// when automated only; danger zones still take priority
+sealed class AquaSpearGather(BossModule module) : BossComponent(module)
+{
+    private const float TileHalf = 4f; // center tile of the 5x5 grid of 8m tiles
+
+    private bool _active;
+    private readonly HashSet<ulong> _arrived = [];
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (caster == Module.PrimaryActor && spell.Action.ID == (uint)AID._Ability_AquaSpear)
+        {
+            _active = true;
+            _arrived.Clear();
+        }
+    }
+
+    public override void OnTethered(Actor source, in ActorTetherInfo tether)
+    {
+        if (tether.ID is (uint)TetherID.TetherBad or (uint)TetherID.TetherGood)
+        {
+            _active = false; // chains appeared: stop wherever we are
+        }
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (!AutoMode.Enabled || !_active || _arrived.Contains(actor.InstanceID))
+        {
+            return;
+        }
+        var offset = actor.Position - Arena.Center;
+        if (Math.Abs(offset.X) <= TileHalf && Math.Abs(offset.Z) <= TileHalf)
+        {
+            _arrived.Add(actor.InstanceID); // inside the center tile: stop walking
+            return;
+        }
+        hints.GoalZones.Add(AIHints.GoalProximity(Arena.Center, 60f, 100f));
+    }
+}

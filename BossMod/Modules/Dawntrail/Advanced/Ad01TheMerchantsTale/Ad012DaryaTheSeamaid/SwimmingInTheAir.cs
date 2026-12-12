@@ -4,12 +4,14 @@
 // north (12 o'clock) and going clockwise around the outer ring; exactly two outer cells are skipped and become the safe spots, one player each
 // a cell counts as safe as soon as the boss places an orb on a later cell of the ring (or, after the 6th outer orb, all cells not visited yet)
 // when automated, alive party members sorted by instance ID take the 1st and 2nd safe cell (others are not assigned) and run to the cell center
-// as soon as it is known; the shared order of orb spawns makes every client agree; ends when the boss starts its next cast after both cells are known
+// as soon as it is known, straight through the placed orbs (they all explode together at the end, so crossing them early is safe);
+// the shared order of orb spawns makes every client agree; ends when the orbs explode (Hydrofall), or when the boss starts its next cast after both cells are known
 sealed class SwimmingInTheAir(BossModule module) : BossComponent(module)
 {
     private const float CellSize = 40f / 3f;
     private const int OuterOrbs = 6; // 8 outer cells, 2 skipped
     private const int SafeCells = 2;
+    private const float ArrivalTolerance = 0.5f;
 
     // outer ring, clockwise from north (north = -Z)
     private static readonly (int x, int z)[] Ring = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)];
@@ -76,6 +78,14 @@ sealed class SwimmingInTheAir(BossModule module) : BossComponent(module)
         }
     }
 
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.Hydrofall)
+        {
+            _active = false; // orbs exploded: mechanic over, don't pull anyone back to the old safe cell
+        }
+    }
+
     private void AddSafe(int index)
     {
         if (_safe.Count < SafeCells && !_safe.Contains(index))
@@ -90,7 +100,20 @@ sealed class SwimmingInTheAir(BossModule module) : BossComponent(module)
     {
         if (AutoMode.Enabled && _active && _assignments.TryGetValue(actor.InstanceID, out var order) && order < _safe.Count)
         {
-            AutoMode.HoldAt(hints, actor, CellCenter(_safe[order]));
+            var spot = CellCenter(_safe[order]);
+            var offset = spot - actor.Position;
+            if (offset.LengthSq() > ArrivalTolerance * ArrivalTolerance && Arena.InBounds(spot))
+            {
+                // run straight there, ignoring the orb circles (they only explode together later) and the AI's own positioning
+                hints.ForcedMovement = offset.ToVec3();
+                hints.ForbidDashes = true;
+                hints.MaxCastTime = 0f;
+                hints.ForceCancelCastMechanic = true;
+            }
+            else
+            {
+                AutoMode.HoldAt(hints, actor, spot);
+            }
         }
     }
 }
