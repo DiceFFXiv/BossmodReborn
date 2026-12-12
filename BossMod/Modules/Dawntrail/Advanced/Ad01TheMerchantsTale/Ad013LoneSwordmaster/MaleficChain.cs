@@ -7,13 +7,12 @@
 //   east+west pair -> north (south for the second player); stand 3m from the center in that direction
 // - Lash of Light cones: normal AI avoidance
 // - chain marker: everyone gathers in the center; when a chain attaches: everyone moves along its Alignment direction towards the far end of its safe area
-//   (danger areas of the edge sources as shown for this player), stopping once inside the safe area and the chain is gone
-//   (tether removed, partner 20m+ away, or no chain at all); if the far end is reached first, stay there
+//   (farthest safe point on that line, using the danger areas of the edge sources as shown for this player), stopping once inside the safe area
+//   and the chain is really gone (tether removed without being replaced in the same frame, or no chain at all); if that point is reached first, stay there
 // - ends when Malefic Portent starts (tether pass is handled by MaleficPortentPass); nothing is drawn or restricted during manual play
 sealed class MaleficChainSequence(BossModule module) : BossComponent(module)
 {
     private const float AlignmentOffset = 3f;
-    private const float ChainBreakDistance = 20f;
     private const float RayStep = 0.5f;
     private const float EdgeMargin = 1.5f;
 
@@ -26,6 +25,7 @@ sealed class MaleficChainSequence(BossModule module) : BossComponent(module)
     private readonly Dictionary<ulong, WDir> _directions = []; // instance ID -> Alignment direction
     private readonly Dictionary<ulong, Actor> _partners = [];
     private readonly HashSet<ulong> _broken = [];
+    private readonly List<(ulong a, ulong b, DateTime time)> _pendingBreaks = [];
     private readonly Dictionary<ulong, WPos> _stopped = [];
 
     public bool Active => _stage != Stage.None;
@@ -44,6 +44,7 @@ sealed class MaleficChainSequence(BossModule module) : BossComponent(module)
             _directions.Clear();
             _partners.Clear();
             _broken.Clear();
+            _pendingBreaks.Clear();
             _stopped.Clear();
             AssignDirections();
         }
@@ -73,6 +74,14 @@ sealed class MaleficChainSequence(BossModule module) : BossComponent(module)
 
     public override void OnTethered(Actor source, in ActorTetherInfo tether)
     {
+        // a tether ID change between the chained players fires untether + tether in the same frame: the chain still exists
+        if (_stage == Stage.Break && _partners.TryGetValue(source.InstanceID, out var p) && p.InstanceID == tether.Target)
+        {
+            var sid = source.InstanceID;
+            var tid = tether.Target; // 'in' parameters can't be captured by the lambda
+            _pendingBreaks.RemoveAll(b => b.a == sid && b.b == tid || b.a == tid && b.b == sid);
+            return;
+        }
         if (tether.ID != (uint)TetherID.Chains || _stage is not (Stage.Lash or Stage.Gather or Stage.Break))
         {
             return;
@@ -89,13 +98,10 @@ sealed class MaleficChainSequence(BossModule module) : BossComponent(module)
 
     public override void OnUntethered(Actor source, in ActorTetherInfo tether)
     {
-        if (tether.ID == (uint)TetherID.Chains && _stage == Stage.Break)
+        // any tether between chained partners going away counts as a break, unless a new one appears in the same frame (ID change)
+        if (_stage == Stage.Break && _partners.TryGetValue(source.InstanceID, out var p) && p.InstanceID == tether.Target)
         {
-            _broken.Add(source.InstanceID);
-            if (WorldState.Actors.Find(tether.Target) is Actor target)
-            {
-                _broken.Add(target.InstanceID);
-            }
+            _pendingBreaks.Add((source.InstanceID, tether.Target, WorldState.CurrentTime));
         }
     }
 
@@ -147,6 +153,18 @@ sealed class MaleficChainSequence(BossModule module) : BossComponent(module)
         {
             AssignDirections(); // weak points may arrive slightly after the cast start
         }
+        // untethers not followed by a new tether in the same frame are real breaks
+        var now = WorldState.CurrentTime;
+        for (var i = _pendingBreaks.Count - 1; i >= 0; --i)
+        {
+            var (a, b, time) = _pendingBreaks[i];
+            if (now > time)
+            {
+                _broken.Add(a);
+                _broken.Add(b);
+                _pendingBreaks.RemoveAt(i);
+            }
+        }
     }
 
     private bool InDanger(int slot, Actor actor, WPos pos)
@@ -171,27 +189,19 @@ sealed class MaleficChainSequence(BossModule module) : BossComponent(module)
         return false;
     }
 
-    // far end of the first safe stretch along the ray from the center
+    // farthest safe point along the ray from the center (arena edge if nothing is known to be safe)
     private WPos BreakTarget(int slot, Actor actor, WDir dir)
     {
         var center = Arena.Center;
         var maxT = Arena.Bounds.Radius - EdgeMargin;
-        float? first = null;
-        var last = maxT;
-        for (var t = AlignmentOffset; t <= maxT; t += RayStep)
+        for (var t = maxT; t >= AlignmentOffset; t -= RayStep)
         {
-            var safe = !InDanger(slot, actor, center + t * dir);
-            if (safe)
+            if (!InDanger(slot, actor, center + t * dir))
             {
-                first ??= t;
-                last = t;
-            }
-            else if (first != null)
-            {
-                break;
+                return center + t * dir;
             }
         }
-        return center + (first != null ? last : maxT) * dir;
+        return center + maxT * dir;
     }
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -217,8 +227,7 @@ sealed class MaleficChainSequence(BossModule module) : BossComponent(module)
                     goal = stop;
                     break;
                 }
-                var chainGone = !_partners.TryGetValue(id, out var partner) || _broken.Contains(id)
-                    || (partner.Position - actor.Position).LengthSq() >= ChainBreakDistance * ChainBreakDistance;
+                var chainGone = !_partners.ContainsKey(id) || _broken.Contains(id);
                 if (chainGone && !InDanger(slot, actor, actor.Position))
                 {
                     _stopped[id] = actor.Position;
