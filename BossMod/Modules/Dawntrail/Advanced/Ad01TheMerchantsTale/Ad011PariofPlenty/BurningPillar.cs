@@ -29,6 +29,8 @@ sealed class BurningPillar(BossModule module) : Components.VoidzoneAtCastTarget(
 // which happens in the same order on every client
 // spots lie on a ring around the stationary boss; the first spot is the first free direction clockwise from north,
 // later spots rotate ~90 degrees from the previous one (just outside the previous puddle), preferring the previous rotation direction
+// once the 4th round is fixed, the same planner gives a 5th spot (away from all puddles and the 4th circles) where everyone stacks for Fire Well,
+// otherwise everyone waits inside the 4th circles for the stack partners and nobody moves; ends when Fire Well resolves
 sealed class BurningPillarDrop(BossModule module) : BossComponent(module)
 {
     private const int Directions = 16; // 22.5 degree steps, 0 = north, clockwise
@@ -89,15 +91,20 @@ sealed class BurningPillarDrop(BossModule module) : BossComponent(module)
                         }
                         _prevDir = _targetDir;
                     }
-                    if (++_rounds >= MaxDrops)
-                    {
-                        _active = false;
-                        _target = null;
-                    }
+                    ++_rounds; // after the last round, the next planned spot becomes the stack spot for Fire Well
                 }
                 _lastPillar = now;
                 _drops.Add(caster.Position);
                 break;
+        }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.FireWell && _active && _rounds >= MaxDrops)
+        {
+            _active = false; // stack resolved
+            _target = null;
         }
     }
 
@@ -234,7 +241,7 @@ sealed class BurningPillarDrop(BossModule module) : BossComponent(module)
     {
         if (_active && _target != null)
         {
-            hints.Add("Drop fire puddle on the marked spot together!", false);
+            hints.Add(_rounds >= MaxDrops ? "Stack on the marked spot!" : "Drop fire puddle on the marked spot together!", false);
         }
     }
 
