@@ -55,6 +55,12 @@ sealed class BurningPillarDrop(BossModule module) : BossComponent(module)
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
+        // safety net: after the last round, the boss starting another cast means the stack is over
+        if (_active && _rounds >= MaxDrops && caster == Module.PrimaryActor && spell.Action.ID != (uint)AID.ImpassionedSparks)
+        {
+            _active = false;
+            _target = null;
+        }
         switch (spell.Action.ID)
         {
             case (uint)AID.ImpassionedSparks:

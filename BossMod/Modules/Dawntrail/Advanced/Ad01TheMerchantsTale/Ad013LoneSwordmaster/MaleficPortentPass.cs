@@ -149,7 +149,10 @@ sealed class MaleficPortentPass(BossModule module) : BossComponent(module)
             if (gap < Gap - GapTolerance)
             {
                 var target = boss.Position + (boss.HitboxRadius + Gap) * dir;
-                hints.ForcedMovement = (target - actor.Position).ToVec3();
+                if (Arena.InBounds(target)) // forced movement ignores the arena bounds
+                {
+                    hints.ForcedMovement = (target - actor.Position).ToVec3();
+                }
             }
             else
             {
@@ -160,6 +163,10 @@ sealed class MaleficPortentPass(BossModule module) : BossComponent(module)
         {
             // step onto the tether 1m from the boss center (halfway to the holder if it is even closer)
             var intercept = boss.Position + Math.Min(ReceiverDistance, 0.5f * dist) * dir;
+            if (!Arena.InBounds(intercept))
+            {
+                return; // forced movement ignores the arena bounds
+            }
             var offset = intercept - actor.Position;
             hints.ForcedMovement = offset.LengthSq() > InterceptTolerance * InterceptTolerance ? offset.ToVec3() : new(0f);
         }

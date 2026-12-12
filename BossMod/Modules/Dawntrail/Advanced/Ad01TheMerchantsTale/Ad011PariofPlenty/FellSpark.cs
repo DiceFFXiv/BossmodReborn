@@ -15,6 +15,8 @@
 //   everyone else stays still until the new holder arrived (no timeout);
 //   then the next cleave's side is used for the next spread (new holder to H, everyone else to O)
 // dashes are forbidden from the first tether until the 4th tether hit; casts are allowed, but cancelled whenever we have to move
+// the choreography ends on the 4th hit, when the tether disappears for good, or when the boss starts another cast (safety nets, since it uses forced movement
+// which ignores danger areas and arena bounds); destinations outside the arena are never forced
 sealed class FellSpark(BossModule module) : BossComponent(module)
 {
     private const double TieMargin = 0.5d; // remaining times differ slightly between clients, treat small differences as a tie
@@ -31,11 +33,34 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
 
     private Phase _phase;
     private int _hits;
+    private DateTime _untetheredAt; // tether removed without a new one yet; if none appears in the same frame, the mechanic is over
     private float _side; // +1 north safe, -1 south safe
     private void SetPhase(Phase phase) => _phase = phase;
 
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        // safety net: the boss starting any other cast means the mechanic is over
+        if (_phase != Phase.None && caster == Module.PrimaryActor
+            && spell.Action.ID is not ((uint)AID.LeftFireflightFourLongNights or (uint)AID.RightFireflightFourLongNights))
+        {
+            EndChoreography();
+        }
+    }
+
+    private void EndChoreography()
+    {
+        SetPhase(Phase.None);
+        _passer = null;
+        _untetheredAt = default;
+    }
+
     public override void Update()
     {
+        if (_phase != Phase.None && _holder == null && _untetheredAt != default && WorldState.CurrentTime > _untetheredAt)
+        {
+            EndChoreography(); // tether gone for good
+        }
+
         if (_holder == null || _holder.IsDead)
         {
             _receiver = null;
@@ -80,6 +105,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         }
         var (player, enemy) = Raid.FindSlot(source.InstanceID) >= 0 ? (source, target) : (target, source);
         var passed = _receiver != null && player == _receiver;
+        _untetheredAt = default;
         _holder = player;
         _source = enemy;
         _receiver = null; // tether moved, a new receiver is chosen when the new holder gets hit
@@ -102,6 +128,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
             _lastHolder = _holder;
             _holder = null;
             _source = null;
+            _untetheredAt = WorldState.CurrentTime;
         }
     }
 
@@ -109,8 +136,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     {
         if (spell.Action.ID == (uint)AID.FellSpark && _phase != Phase.None && ++_hits >= Hits)
         {
-            SetPhase(Phase.None); // last hit: choreography over
-            _passer = null;
+            EndChoreography(); // last hit: choreography over
         }
     }
 
@@ -217,6 +243,10 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         if (Destination(actor) is not WPos dest)
         {
             return;
+        }
+        if (!Arena.InBounds(dest))
+        {
+            return; // forced movement ignores the arena bounds, never push anyone out of the walkable area
         }
         var offset = dest - actor.Position;
         if (offset.LengthSq() > ArrivalTolerance * ArrivalTolerance)
