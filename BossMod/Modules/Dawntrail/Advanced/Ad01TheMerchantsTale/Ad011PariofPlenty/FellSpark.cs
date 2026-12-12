@@ -11,7 +11,8 @@
 // - gather: once the side of the first cleave is known, everyone goes to (0, s*r)
 // - spread: when everyone arrived (no timeout), the holder goes to H = (r, s*45deg), everyone else to O = (r, s*105deg); stay still there
 // - pass: after a hit, the receiver goes to the middle between boss and holder; holder and everyone else stay still until the tether moves
-// - after the pass: the new holder goes to H, the previous holder goes to (0, y of H) (straight west), everyone else stays still until the new holder arrived (no timeout);
+// - after the pass: the previous holder goes to (0, y of H) (straight west); the new holder waits until the previous holder's x is smaller than its own, then goes to H;
+//   everyone else stays still until the new holder arrived (no timeout);
 //   then the next cleave's side is used for the next spread (new holder to H, everyone else to O)
 // dashes are forbidden from the first tether until the 4th tether hit; casts are allowed, but cancelled whenever we have to move
 sealed class FellSpark(BossModule module) : BossComponent(module)
@@ -189,6 +190,12 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
             case Phase.AfterPass:
                 if (actor == _holder)
                 {
+                    // wait until the previous holder has moved further west than us, otherwise walking outwards along the tether
+                    // could make it pass back to them (east = +x in the boss-centered layout)
+                    if (_passer != null && !_passer.IsDead && _passer.Position.X - Module.PrimaryActor.Position.X >= actor.Position.X - Module.PrimaryActor.Position.X)
+                    {
+                        return actor.Position;
+                    }
                     return HolderSpot();
                 }
                 if (actor == _passer)
