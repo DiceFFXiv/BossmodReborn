@@ -4,7 +4,8 @@
 // a second hit while the debuff is active is lethal; debuff duration depends on party size, so the same player may take the tether again later
 // all players rank the party by (remaining debuff time, instance ID), players without the debuff count as 0s; the top ranked player should hold the tether
 // the receiver is chosen once, when the current holder receives the debuff, and kept until the tether moves (re-chosen if the receiver dies)
-// interception only works reliably with lag if both players stand still: the holder stays in place until the tether is taken,
+// interception only works reliably with lag if both players stand still: the holder keeps ~3m from the boss hitbox (backing off along the tether if closer,
+// e.g. right after taking it on the hitbox edge) and stays in place once a receiver is chosen until the tether is taken,
 // the receiver walks onto the tether line on the edge of the boss hitbox ignoring AOEs and stays there until the tether moves to them
 sealed class FellSpark(BossModule module) : BossComponent(module)
 {
@@ -12,6 +13,8 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     private const float InterceptTolerance = 0.5f;
     private const float HolderClearance = 1.5f; // don't try to intercept right on top of the holder
     private const float InterceptGap = 0f; // receiver stands this far outside the boss hitbox (0 = right on its edge)
+    private const float HolderGap = 3f; // holder keeps this distance between the boss hitbox and itself
+    private const float HolderGapTolerance = 0.3f;
 
     private Actor? _holder;
     private Actor? _source;
@@ -78,14 +81,32 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        if (!AutoMode.Enabled || _receiver == null || _holder == null || _source == null)
+        if (!AutoMode.Enabled || _holder == null || _source == null)
         {
             return;
         }
         if (actor == _holder)
         {
-            // stay in place even if standing in an AOE, otherwise the receiver can't take the tether
-            hints.ForcedMovement = new(0f);
+            // keep ~3m between the boss hitbox and us while holding, so the receiver has room on the tether (a player who just took the tether stands on the hitbox edge)
+            var toHolder = actor.Position - _source.Position;
+            var dist = toHolder.Length();
+            var gap = dist - _source.HitboxRadius;
+            if (dist > 0.1f && gap < HolderGap - HolderGapTolerance)
+            {
+                // back off along the tether (direction unchanged), even through AOEs
+                var target = _source.Position + (_source.HitboxRadius + HolderGap) * (toHolder / dist);
+                hints.ForcedMovement = (target - actor.Position).ToVec3();
+            }
+            else if (_receiver != null)
+            {
+                // stay in place even if standing in an AOE, otherwise the receiver can't take the tether
+                hints.ForcedMovement = new(0f);
+            }
+            else
+            {
+                // no receiver yet: move freely, but don't come closer to the boss again
+                hints.AddForbiddenZone(new SDCircle(_source.Position, _source.HitboxRadius + HolderGap - HolderGapTolerance));
+            }
         }
         else if (actor == _receiver)
         {
