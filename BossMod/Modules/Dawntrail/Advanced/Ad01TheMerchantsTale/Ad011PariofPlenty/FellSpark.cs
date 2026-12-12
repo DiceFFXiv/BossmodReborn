@@ -5,12 +5,13 @@
 // all players rank the party by (remaining debuff time, instance ID), players without the debuff count as 0s; the top ranked player should hold the tether
 // the receiver is chosen once, when the current holder receives the debuff, and kept until the tether moves (re-chosen if the receiver dies)
 // interception only works reliably with lag if both players stand still: the holder stays in place until the tether is taken,
-// the receiver walks onto the tether line ignoring AOEs and stays there until the tether moves to them
+// the receiver walks onto the tether line on the edge of the boss hitbox ignoring AOEs and stays there until the tether moves to them
 sealed class FellSpark(BossModule module) : BossComponent(module)
 {
     private const double TieMargin = 0.5d; // remaining times differ slightly between clients, treat small differences as a tie
     private const float InterceptTolerance = 0.5f;
     private const float HolderClearance = 1.5f; // don't try to intercept right on top of the holder
+    private const float InterceptGap = 0f; // receiver stands this far outside the boss hitbox (0 = right on its edge)
 
     private Actor? _holder;
     private Actor? _source;
@@ -164,9 +165,8 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
             return from;
         }
         dir /= length;
-        var minT = Math.Min(_source.HitboxRadius + 0.5f, length * 0.5f);
-        var maxT = Math.Max(length - HolderClearance, minT);
-        var t = Math.Clamp(dir.Dot(receiver.Position - from), minT, maxT);
+        // stand on the tether on the edge of the boss hitbox (not next to the holder); if the holder is too close for that, take the middle
+        var t = Math.Min(_source.HitboxRadius + InterceptGap, Math.Max(length - HolderClearance, length * 0.5f));
         return from + t * dir;
     }
 }
