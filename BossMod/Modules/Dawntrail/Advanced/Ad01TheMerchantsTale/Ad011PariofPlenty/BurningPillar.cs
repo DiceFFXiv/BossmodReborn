@@ -226,7 +226,7 @@ sealed class BurningPillarDrop(BossModule module) : BossComponent(module)
         if (AutoMode.Enabled && _active && _target is WPos target)
         {
             // map aoes and puddles stay forbidden zones; the goal only pulls everyone towards the same spot
-            AutoMode.HoldAt(hints, target);
+            AutoMode.HoldAt(hints, actor, target);
         }
     }
 

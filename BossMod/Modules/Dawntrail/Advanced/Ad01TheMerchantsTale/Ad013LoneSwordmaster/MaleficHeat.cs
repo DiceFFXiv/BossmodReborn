@@ -254,7 +254,7 @@ sealed class MaleficHeatSequence(BossModule module) : BossComponent(module)
         }
         if (goal is WPos g)
         {
-            Ad01TheMerchantsTale.AutoMode.HoldAt(hints, g);
+            Ad01TheMerchantsTale.AutoMode.HoldAt(hints, actor, g);
         }
     }
 }

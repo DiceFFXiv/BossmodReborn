@@ -198,7 +198,7 @@ sealed class EchoingHeatDrops(BossModule module) : BossComponent(module)
         if (_active)
         {
             // stand on the spot of the next round until its circle is fixed
-            Ad01TheMerchantsTale.AutoMode.HoldAt(hints, _drops[Math.Min(_fixedRounds, Rounds - 1)]);
+            Ad01TheMerchantsTale.AutoMode.HoldAt(hints, actor, _drops[Math.Min(_fixedRounds, Rounds - 1)]);
         }
         else if (_gather is WPos gather && !_arrived.Contains(actor.InstanceID))
         {
