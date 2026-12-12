@@ -87,7 +87,7 @@ sealed class AlluringOrder(BossModule module) : Components.StatusDrivenForcedMar
                 < AquaBallRounds => center + _aquaBalls * AquaBallStep * staging.Normalized(),
                 _ => center + staging
             };
-            hints.GoalZones.Add(AIHints.GoalProximity(goal, 60f, 100f));
+            AutoMode.HoldAt(hints, goal);
         }
 
         if (state == null || state.PendingMoves.Count == 0 || marching)
