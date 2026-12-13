@@ -4,7 +4,8 @@
 // someone whose weak points don't include that side has to take the tether
 // receiver = alive party member with the smallest instance ID among those safe for the tether side (same result on every client), locked until resolution
 // when automated: the holder backs off radially (tether direction unchanged) until there is 2.9m between it and the boss hitbox, then stays still;
-// the receiver steps onto the tether 1m from the boss center, and once the tether moved to it, stays still until the hit
+// the receiver steps onto the middle between boss and holder (a spot 0.5m from the boss center did not take the tether in a replay), and once the tether
+// moved to it, stays still until the hit
 // (holder gap 2.9m stays inside max melee range so attacking doesn't pull the holder back and forth)
 // nothing is drawn or restricted during manual play (existing MaleficPortent hints still apply)
 // NOTE: only a single tether is supported (2-player use); two simultaneous tethers (4 players) are not handled
@@ -12,8 +13,7 @@ sealed class MaleficPortentPass(BossModule module) : BossComponent(module)
 {
     private const float Gap = 2.9f; // distance between boss hitbox and holder (just inside max melee range)
     private const float GapTolerance = 0.3f;
-    private const float InterceptTolerance = 0.5f;
-    private const float ReceiverDistance = 1f; // receiver stands this far from the boss center
+    private const float InterceptTolerance = 0.2f; // own stopping precision; a larger value could leave the receiver beside the line
 
     private readonly DebuffTracker _debuffs = module.FindComponent<DebuffTracker>()!;
     private uint _tetherID;
@@ -161,8 +161,8 @@ sealed class MaleficPortentPass(BossModule module) : BossComponent(module)
         }
         else if (actor == _receiver)
         {
-            // step onto the tether 1m from the boss center (halfway to the holder if it is even closer)
-            var intercept = boss.Position + Math.Min(ReceiverDistance, 0.5f * dist) * dir;
+            // step onto the middle of the tether between boss and holder
+            var intercept = boss.Position + 0.5f * dist * dir;
             if (!Arena.InBounds(intercept))
             {
                 return; // forced movement ignores the arena bounds

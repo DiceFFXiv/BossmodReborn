@@ -27,7 +27,8 @@
 sealed class FellSpark(BossModule module) : BossComponent(module)
 {
     private const double TieMargin = 0.5d; // remaining times differ slightly between clients, treat small differences as a tie
-    private const float ArrivalTolerance = 0.5f;
+    private const float ArrivalTolerance = 0.5f; // used for own stopping and for waiting on others (others are seen with lag, so keep it generous)
+    private const float ReceiverTolerance = 0.2f; // the receiver stops more precisely, otherwise it could end up beside the tether line
     private const int Hits = 4;
     private const float ApproachY = 3f; // non-holders approach until y = +-3
     private const float HolderApproach = 1f; // holder approaches until 1m from the boss center
@@ -363,7 +364,8 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
             return; // forced movement ignores the arena bounds, never push anyone out of the walkable area
         }
         var offset = dest - actor.Position;
-        if (offset.LengthSq() > ArrivalTolerance * ArrivalTolerance)
+        var tolerance = _phase == Phase.Spread && _receiver != null && actor == _receiver ? ReceiverTolerance : ArrivalTolerance;
+        if (offset.LengthSq() > tolerance * tolerance)
         {
             // move straight there (ignoring the AI's own positioning), cancelling any cast
             hints.ForcedMovement = offset.ToVec3();
