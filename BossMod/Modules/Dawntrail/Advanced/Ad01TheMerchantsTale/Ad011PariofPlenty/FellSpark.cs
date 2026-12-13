@@ -19,7 +19,7 @@
 // - spread: the holder goes to H = (r, s*45deg), everyone else to O = (r, s*105deg); stay still there
 // - pass: after a hit, the receiver goes to the middle between boss and holder; holder and everyone else stay still until the tether moves
 // - after the pass: the previous holder goes to (0, y of H) (straight west); the new holder waits until the previous holder's x is smaller than its own, then goes to H;
-//   everyone else stays still until the new holder arrived (no timeout);
+//   everyone else stays still until the new holder arrived (judged by x only, no timeout);
 //   then the next cleave's side is used for the next spread (new holder to H, everyone else to O)
 // dashes are forbidden from the first tether until the 4th tether hit; casts are allowed, but cancelled whenever we have to move
 // the choreography ends on the 4th hit, when the tether disappears for good, or when the boss starts another cast (safety nets, since it uses forced movement
@@ -113,7 +113,8 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
                 }
                 break;
             case Phase.AfterPass:
-                var arrived = _holder == null || _source == null || (_holder.Position - HolderSpot()).LengthSq() <= ArrivalTolerance * ArrivalTolerance;
+                // x only: afterwards the new holder only moves along y (to the mirrored spot) or not at all, so a short stay is caught up later by other clients
+                var arrived = _holder == null || _source == null || MathF.Abs(_holder.Position.X - HolderSpot().X) <= ArrivalTolerance;
                 if (arrived && NextSafeSide() is float next)
                 {
                     _side = next;
