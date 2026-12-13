@@ -15,6 +15,7 @@ sealed class Ad012DaryaTheSeamaidStates : StateMachineBuilder
             .ActivateOnEnter<NearFarTide>()
             .ActivateOnEnter<EchoedSerenade>()
             .ActivateOnEnter<SunkenTreasure>()
+            .ActivateOnEnter<SunkenTreasureAssign>()
             .ActivateOnEnter<Hydrobullet>()
             .ActivateOnEnter<SeaShackles>()
             .ActivateOnEnter<AquaSpear>()
