@@ -16,6 +16,16 @@ sealed class WheelOfFireflight(BossModule module) : Components.GenericAOEs(modul
     // all queued cleaves (first = next one), used by FellSpark to plan positions
     public ReadOnlySpan<AOEInstance> Pending => CollectionsMarshal.AsSpan(_aoes);
 
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        // while the Fell Spark choreography walks everyone to the first spots, the AI must not react to the first cleave
+        if (AutoMode.Enabled && (Module.FindComponent<FellSpark>()?.SuppressCleaveHints ?? false))
+        {
+            return;
+        }
+        base.AddAIHints(slot, actor, assignment, hints);
+    }
+
     private bool _startLeft = false;
     private Angle _currentRot = default;
     private uint _prevIcon = default;

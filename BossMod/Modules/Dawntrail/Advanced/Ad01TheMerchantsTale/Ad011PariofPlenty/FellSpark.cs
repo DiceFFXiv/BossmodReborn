@@ -8,8 +8,13 @@
 // when automated, everyone follows a fixed choreography so the tether never jumps to someone by accident; coordinates: boss center = origin,
 // x = east, y = north, r = boss hitbox radius, angles from +x counterclockwise; s = +1 if the next half-room cleave leaves north safe, -1 for south
 // (only north/south cleaves are handled; for east/west the same layout would be rotated by 90 degrees)
-// - gather: once the side of the first cleave is known, everyone goes to (0, s*r)
-// - spread: when everyone arrived (no timeout), the holder goes to H = (r, s*45deg), everyone else to O = (r, s*105deg); stay still there
+// first round (cleave side may or may not be known yet, cleave danger zones are ignored by the AI until everyone reached its first spot):
+// - approach (from the first tether): the holder walks along its line to the boss, to 1m from the boss center; everyone else walks along its own line
+//   to the boss until y = +-3 (sign = side it started on, y >= 0 counts as north; players already closer than 3m move away to y = +-3 keeping x);
+//   non-holders always avoid the area within 1m of the holder's tether line (target shifted along y = +-3 if it falls inside), until everyone arrived
+// - align x: x only: holder to x = r*cos45 (east), everyone else to x = r*cos105 (west)
+// - wait until the first cleave side s is known, then y only (= spread below): holder to H, everyone else to O
+// - spread: the holder goes to H = (r, s*45deg), everyone else to O = (r, s*105deg); stay still there
 // - pass: after a hit, the receiver goes to the middle between boss and holder; holder and everyone else stay still until the tether moves
 // - after the pass: the previous holder goes to (0, y of H) (straight west); the new holder waits until the previous holder's x is smaller than its own, then goes to H;
 //   everyone else stays still until the new holder arrived (no timeout);
@@ -22,8 +27,11 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     private const double TieMargin = 0.5d; // remaining times differ slightly between clients, treat small differences as a tie
     private const float ArrivalTolerance = 0.5f;
     private const int Hits = 4;
+    private const float ApproachY = 3f; // non-holders approach until y = +-3
+    private const float HolderApproach = 1f; // holder approaches until 1m from the boss center
+    private const float LineClearance = 1f; // non-holders keep this far from the holder's tether line during the approach
 
-    private enum Phase { None, WaitSide, Gather, Spread, AfterPass }
+    private enum Phase { None, Approach, AlignX, WaitSide, Spread, AfterPass }
 
     private Actor? _holder;
     private Actor? _source;
@@ -35,7 +43,12 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     private int _hits;
     private DateTime _untetheredAt; // tether removed without a new one yet; if none appears in the same frame, the mechanic is over
     private float _side; // +1 north safe, -1 south safe
+    private bool _firstSpreadDone; // everyone reached its first H/O spot
+    private readonly Dictionary<ulong, float> _startSide = []; // instance ID -> +1 north / -1 south at the first tether
     private void SetPhase(Phase phase) => _phase = phase;
+
+    // the AI must not react to the first cleave while walking to the first spots
+    public bool SuppressCleaveHints => _phase is Phase.Approach or Phase.AlignX or Phase.WaitSide || _phase == Phase.Spread && !_firstSpreadDone;
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
@@ -72,17 +85,29 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
 
         switch (_phase)
         {
+            case Phase.Approach:
+                if (_holder != null && AllArrived(a => ApproachTarget(a), false))
+                {
+                    SetPhase(Phase.AlignX);
+                }
+                break;
+            case Phase.AlignX:
+                if (_holder != null && AllArrived(a => AlignXTarget(a), true))
+                {
+                    SetPhase(Phase.WaitSide);
+                }
+                break;
             case Phase.WaitSide:
                 if (NextSafeSide() is float side)
                 {
                     _side = side;
-                    SetPhase(Phase.Gather);
+                    SetPhase(Phase.Spread);
                 }
                 break;
-            case Phase.Gather:
-                if (_source != null && AllAt(GatherPoint()))
+            case Phase.Spread:
+                if (!_firstSpreadDone && _receiver == null && _holder != null && AllArrived(a => a == _holder ? HolderSpot() : OthersSpot(), false))
                 {
-                    SetPhase(Phase.Spread);
+                    _firstSpreadDone = true;
                 }
                 break;
             case Phase.AfterPass:
@@ -112,7 +137,13 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         if (_phase == Phase.None)
         {
             _hits = 0;
-            SetPhase(Phase.WaitSide);
+            _firstSpreadDone = false;
+            _startSide.Clear();
+            foreach (var p in Raid.WithoutSlot(false, true, true))
+            {
+                _startSide[p.InstanceID] = North(p.Position) >= 0f ? 1f : -1f;
+            }
+            SetPhase(Phase.Approach);
         }
         else if (passed && _phase == Phase.Spread)
         {
@@ -180,15 +211,17 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     private WPos Point(float x, float y) => Module.PrimaryActor.Position + new WDir(x, -y);
     private WPos Polar(float deg) => Point(R * MathF.Cos(deg.Degrees().Rad), R * MathF.Sin(deg.Degrees().Rad));
     private float R => Module.PrimaryActor.HitboxRadius;
-    private WPos GatherPoint() => Point(0f, _side * R);
     private WPos HolderSpot() => Polar(_side * 45f);
     private WPos OthersSpot() => Polar(_side * 105f);
+    private float North(WPos p) => Module.PrimaryActor.Position.Z - p.Z;
+    private float East(WPos p) => p.X - Module.PrimaryActor.Position.X;
 
-    private bool AllAt(WPos spot)
+    private bool AllArrived(Func<Actor, WPos> target, bool xOnly)
     {
         foreach (var p in Raid.WithoutSlot(false, true, true))
         {
-            if ((p.Position - spot).LengthSq() > ArrivalTolerance * ArrivalTolerance)
+            var d = target(p) - p.Position;
+            if ((xOnly ? d.X * d.X : d.LengthSq()) > ArrivalTolerance * ArrivalTolerance)
             {
                 return false;
             }
@@ -196,12 +229,71 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         return true;
     }
 
+    // distance from p to the holder's tether line (boss center -> holder)
+    private bool NearHolderLine(WPos p)
+    {
+        if (_holder == null)
+        {
+            return false;
+        }
+        var a = Module.PrimaryActor.Position;
+        var ab = _holder.Position - a;
+        var lenSq = ab.LengthSq();
+        var t = lenSq > 0.0001f ? Math.Clamp((p - a).Dot(ab) / lenSq, 0f, 1f) : 0f;
+        return (p - (a + t * ab)).LengthSq() < LineClearance * LineClearance;
+    }
+
+    private WPos ApproachTarget(Actor actor)
+    {
+        var boss = Module.PrimaryActor.Position;
+        if (actor == _holder)
+        {
+            var toActor = actor.Position - boss;
+            var len = toActor.Length();
+            return len < 0.01f ? actor.Position : boss + HolderApproach / len * toActor;
+        }
+        var sy = _startSide.TryGetValue(actor.InstanceID, out var side) ? side : North(actor.Position) >= 0f ? 1f : -1f;
+        var x = East(actor.Position);
+        var y = North(actor.Position);
+        if (y * sy > ApproachY)
+        {
+            x *= ApproachY / Math.Abs(y); // intersection of the line to the boss with y = +-3
+        }
+        var target = Point(x, sy * ApproachY);
+        if (!NearHolderLine(target))
+        {
+            return target;
+        }
+        // shift along y = +-3 to the closest point outside the holder's line area
+        for (var d = 0.1f; d <= 40f; d += 0.1f)
+        {
+            var right = Point(x + d, sy * ApproachY);
+            if (!NearHolderLine(right) && Arena.InBounds(right))
+            {
+                return right;
+            }
+            var left = Point(x - d, sy * ApproachY);
+            if (!NearHolderLine(left) && Arena.InBounds(left))
+            {
+                return left;
+            }
+        }
+        return target;
+    }
+
+    private WPos AlignXTarget(Actor actor)
+        => Point(R * MathF.Cos((actor == _holder ? 45f : 105f).Degrees().Rad), North(actor.Position));
+
     private WPos? Destination(Actor actor)
     {
         switch (_phase)
         {
-            case Phase.Gather:
-                return GatherPoint();
+            case Phase.Approach:
+                return ApproachTarget(actor);
+            case Phase.AlignX:
+                return AlignXTarget(actor);
+            case Phase.WaitSide:
+                return actor.Position; // wait for the first cleave side
             case Phase.Spread:
                 if (_receiver != null && _holder != null && _source != null && actor != _holder)
                 {
@@ -242,6 +334,17 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         hints.ForbidDashes = true;
         if (Destination(actor) is not WPos dest)
         {
+            return;
+        }
+        if (_phase == Phase.Approach && actor != _holder)
+        {
+            // walk with normal pathfinding so the holder's line area can be avoided (top priority); the area is AI-only, not drawn
+            if (_holder != null)
+            {
+                hints.AddForbiddenZone(new SDRect(Module.PrimaryActor.Position, _holder.Position, LineClearance));
+                hints.AddForbiddenZone(new SDCircle(_holder.Position, LineClearance));
+            }
+            AutoMode.HoldAt(hints, actor, dest);
             return;
         }
         if (!Arena.InBounds(dest))
