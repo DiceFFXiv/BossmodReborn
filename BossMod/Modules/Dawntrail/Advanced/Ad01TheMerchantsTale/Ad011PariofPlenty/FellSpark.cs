@@ -11,6 +11,8 @@
 // first round (cleave side may or may not be known yet, cleave danger zones are ignored by the AI until everyone reached its first spot):
 // - approach (from the first tether): the holder walks along its line to the boss, to 1m from the boss center; everyone else walks along its own line
 //   to the boss until y = +-3 (sign = side it started on, y >= 0 counts as north; players already closer than 3m move away to y = +-3 keeping x);
+//   targets are fixed from the positions at the first tether; arrival is judged by y only, since the next steps never change y again
+//   (other clients see positions with lag and may miss a short stay at the exact target point, but y stays put afterwards);
 //   non-holders always avoid the area within 1m of the holder's tether line (target shifted along y = +-3 if it falls inside), until everyone arrived
 // - align x: x only: holder to x = r*cos45 (east), everyone else to x = r*cos105 (west)
 // - wait until the first cleave side s is known, then y only (= spread below): holder to H, everyone else to O
@@ -44,7 +46,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     private DateTime _untetheredAt; // tether removed without a new one yet; if none appears in the same frame, the mechanic is over
     private float _side; // +1 north safe, -1 south safe
     private bool _firstSpreadDone; // everyone reached its first H/O spot
-    private readonly Dictionary<ulong, float> _startSide = []; // instance ID -> +1 north / -1 south at the first tether
+    private readonly Dictionary<ulong, (float x, float y)> _startPos = []; // instance ID -> position (boss-centered x east, y north) at the first tether
     private void SetPhase(Phase phase) => _phase = phase;
 
     // the AI must not react to the first cleave while walking to the first spots
@@ -86,13 +88,13 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         switch (_phase)
         {
             case Phase.Approach:
-                if (_holder != null && AllArrived(a => ApproachTarget(a), false))
+                if (_holder != null && AllArrived(a => ApproachTarget(a), Axis.Y))
                 {
                     SetPhase(Phase.AlignX);
                 }
                 break;
             case Phase.AlignX:
-                if (_holder != null && AllArrived(a => AlignXTarget(a), true))
+                if (_holder != null && AllArrived(a => AlignXTarget(a), Axis.X))
                 {
                     SetPhase(Phase.WaitSide);
                 }
@@ -105,7 +107,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
                 }
                 break;
             case Phase.Spread:
-                if (!_firstSpreadDone && _receiver == null && _holder != null && AllArrived(a => a == _holder ? HolderSpot() : OthersSpot(), false))
+                if (!_firstSpreadDone && _receiver == null && _holder != null && AllArrived(a => a == _holder ? HolderSpot() : OthersSpot(), Axis.Both))
                 {
                     _firstSpreadDone = true;
                 }
@@ -138,10 +140,10 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
         {
             _hits = 0;
             _firstSpreadDone = false;
-            _startSide.Clear();
+            _startPos.Clear();
             foreach (var p in Raid.WithoutSlot(false, true, true))
             {
-                _startSide[p.InstanceID] = North(p.Position) >= 0f ? 1f : -1f;
+                _startPos[p.InstanceID] = (East(p.Position), North(p.Position));
             }
             SetPhase(Phase.Approach);
         }
@@ -165,7 +167,7 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
 
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
     {
-        if (spell.Action.ID == (uint)AID.FellSpark && _phase != Phase.None && ++_hits >= Hits)
+        if (spell.Action.ID == (uint)AID.FellSparkHit && _phase != Phase.None && ++_hits >= Hits)
         {
             EndChoreography(); // last hit: choreography over
         }
@@ -216,12 +218,20 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
     private float North(WPos p) => Module.PrimaryActor.Position.Z - p.Z;
     private float East(WPos p) => p.X - Module.PrimaryActor.Position.X;
 
-    private bool AllArrived(Func<Actor, WPos> target, bool xOnly)
+    private enum Axis { Both, X, Y }
+
+    private bool AllArrived(Func<Actor, WPos> target, Axis axis)
     {
         foreach (var p in Raid.WithoutSlot(false, true, true))
         {
             var d = target(p) - p.Position;
-            if ((xOnly ? d.X * d.X : d.LengthSq()) > ArrivalTolerance * ArrivalTolerance)
+            var distSq = axis switch
+            {
+                Axis.X => d.X * d.X,
+                Axis.Y => d.Z * d.Z, // y (north) is -Z
+                _ => d.LengthSq()
+            };
+            if (distSq > ArrivalTolerance * ArrivalTolerance)
             {
                 return false;
             }
@@ -245,16 +255,16 @@ sealed class FellSpark(BossModule module) : BossComponent(module)
 
     private WPos ApproachTarget(Actor actor)
     {
-        var boss = Module.PrimaryActor.Position;
+        // fixed from the position at the first tether (current position for anyone not recorded then)
+        var (x0, y0) = _startPos.TryGetValue(actor.InstanceID, out var start) ? start : (East(actor.Position), North(actor.Position));
         if (actor == _holder)
         {
-            var toActor = actor.Position - boss;
-            var len = toActor.Length();
-            return len < 0.01f ? actor.Position : boss + HolderApproach / len * toActor;
+            var len = MathF.Sqrt(x0 * x0 + y0 * y0);
+            return len < 0.01f ? actor.Position : Point(HolderApproach / len * x0, HolderApproach / len * y0);
         }
-        var sy = _startSide.TryGetValue(actor.InstanceID, out var side) ? side : North(actor.Position) >= 0f ? 1f : -1f;
-        var x = East(actor.Position);
-        var y = North(actor.Position);
+        var sy = y0 >= 0f ? 1f : -1f;
+        var x = x0;
+        var y = y0;
         if (y * sy > ApproachY)
         {
             x *= ApproachY / Math.Abs(y); // intersection of the line to the boss with y = +-3

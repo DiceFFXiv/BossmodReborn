@@ -35,7 +35,8 @@ public enum AID : uint
     FireOfVictory = 45518, // PariOfPlenty->player, 5.0s cast, range 4 circle
     RightFireflightFourLongNights = 45461, // PariOfPlenty->self, 17.0s cast, range 40 width 4 rect
     WheelOfFireflight = 45463, // PariOfPlenty->self, no cast, range 40 ?-degree cone
-    FellSpark = 45475, // Helper->player, no cast, single-target
+    FellSpark = 45475, // Helper->player, no cast, single-target (not seen in replays)
+    FellSparkHit = 45473, // Helper->player, no cast, single-target; the actual tether hit (4 per Four Long Nights, confirmed by replays)
     LeftFireflight = 45427, // PariOfPlenty->self, 10.0s cast, range 40 width 4 rect
     LeftFireflightFourLongNights = 45462, // PariOfPlenty->self, 17.0s cast, range 40 width 4 rect
     WheelOfFireflight1 = 45466, // PariOfPlenty->self, no cast, range 40 ?-degree cone
