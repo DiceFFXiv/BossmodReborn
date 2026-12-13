@@ -15,6 +15,9 @@ public sealed class ReplayManagementConfig : ConfigNode
     [PropertyDisplay("Auto record in Duty Recorder replays", depends: nameof(AutoRecord))]
     public bool AutoARR = false;
 
+    [PropertyDisplay("Record only during boss fights (one file per fight)", depends: nameof(AutoRecord), tooltip: "If enabled, entering a duty does not start a recording; instead each boss fight is recorded from the pull until the boss dies or the party wipes, and every fight goes to its own file.")]
+    public bool AutoRecordFightsOnly = false;
+
     [PropertyDisplay("Anonymize replays", tooltip: "If this option is disabled, replays will contain personally identifying information for your character and any other player you see during the recording - specifically, names and content IDs.")]
     public bool Anonymize = false;
 

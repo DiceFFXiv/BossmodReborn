@@ -384,7 +384,7 @@ internal static class SettingsLayout
             [
                 new("Recording", FontAwesomeIcon.Video,
                 [
-                    nameof(ReplayManagementConfig.ShowUI), nameof(ReplayManagementConfig.ImportantDutyAlert), nameof(ReplayManagementConfig.AutoRecord), nameof(ReplayManagementConfig.AutoARR),
+                    nameof(ReplayManagementConfig.ShowUI), nameof(ReplayManagementConfig.ImportantDutyAlert), nameof(ReplayManagementConfig.AutoRecord), nameof(ReplayManagementConfig.AutoARR), nameof(ReplayManagementConfig.AutoRecordFightsOnly),
                     nameof(ReplayManagementConfig.Anonymize), nameof(ReplayManagementConfig.MaxReplays), nameof(ReplayManagementConfig.WorldLogFormat),
                 ]),
                 new("Packets", FontAwesomeIcon.NetworkWired,
@@ -396,6 +396,7 @@ internal static class SettingsLayout
             Fields = new()
             {
                 [nameof(ReplayManagementConfig.MaxReplays)] = new(Tooltip: "0 keeps every replay."),
+                [nameof(ReplayManagementConfig.AutoRecordFightsOnly)] = new(Depends: nameof(ReplayManagementConfig.AutoRecord)),
                 [nameof(ReplayManagementConfig.FilterNoisyServerPackets)] = new(Depends: nameof(ReplayManagementConfig.RecordServerPackets)),
                 [nameof(ReplayManagementConfig.DumpServerPacketsPlayerOnly)] = new(Depends: nameof(ReplayManagementConfig.DumpServerPackets)),
             },

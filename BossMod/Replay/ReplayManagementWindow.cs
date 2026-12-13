@@ -203,7 +203,8 @@ public sealed class ReplayManagementWindow : UIWindow
             return false; // don't care
         }
 
-        var isDuty = cfcId != 0u;
+        // with 'fights only', entering a duty never starts a recording: boss module activation/deactivation (pull -> kill/wipe) does, one file per fight
+        var isDuty = cfcId != 0u && !_config.AutoRecordFightsOnly;
         if (_recordingDuty == isDuty)
         {
             return false; // don't care
