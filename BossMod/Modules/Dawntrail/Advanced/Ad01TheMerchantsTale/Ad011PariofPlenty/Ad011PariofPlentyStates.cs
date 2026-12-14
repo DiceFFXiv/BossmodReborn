@@ -10,6 +10,7 @@ sealed class PariOfPlentyStates : StateMachineBuilder
             .ActivateOnEnter<FireFlight>()
             .ActivateOnEnter<BurningGleam>()
             .ActivateOnEnter<CharmedChains>()
+            .ActivateOnEnter<CharmedChainsGather>()
             .ActivateOnEnter<SimpleFableFlight>()
             .ActivateOnEnter<FireOfVictory>()
             .ActivateOnEnter<LeftRightFireflight>()
