@@ -1,10 +1,11 @@
 ﻿namespace BossMod.Dawntrail.Advanced.Ad01TheMerchantsTale;
 
-// movement/attack restrictions (goal zones, forced movement, forbidden directions, auto actions such as sprint) are only applied when the AI or the
-// autorotation movement module drives the character, so that manual play is never affected; forbidden zones (danger areas) are still always provided
+// movement/attack restrictions (goal zones, forced movement, forbidden directions, auto actions such as sprint) are only applied while automovement
+// drives the character (also turned on when another plugin, e.g. AutoDuty, activates a preset), so that manual play is never affected;
+// forbidden zones (danger areas) are still always provided
 static class AutoMode
 {
-    public static bool Enabled => AI.AIManager.Instance?.Beh != null || Autorotation.MiscAI.NormalMovement.Instance != null;
+    public static bool Enabled => AI.AIManager.Instance?.Beh != null;
 
     private const float SpotTolerance = 1f;
 

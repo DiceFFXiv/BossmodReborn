@@ -23,7 +23,9 @@ sealed class TidalSpout(BossModule module) : Components.StackWithCastTargets(mod
             var stacks = CollectionsMarshal.AsSpan(Stacks);
             var len = stacks.Length;
             if (len == 0)
+            {
                 return;
+            }
 
             for (var i = 0; i < Stacks.Count; ++i)
             {
@@ -43,11 +45,15 @@ sealed class Hydrobullet(BossModule module) : Components.SpreadFromCastTargets(m
         {
             var slot = Raid.FindSlot(spell.TargetID);
             if (slot == -1)
+            {
                 return;
+            }
 
             var target = WorldState.Actors.Find(spell.TargetID);
             if (target == null)
+            {
                 return;
+            }
 
             _targets.Set(slot);
             _activation = Module.CastFinishAt(spell);
@@ -57,12 +63,16 @@ sealed class Hydrobullet(BossModule module) : Components.SpreadFromCastTargets(m
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
         if (!_targets[slot])
+        {
             return;
+        }
 
         var spreads = CollectionsMarshal.AsSpan(ActiveSpreads);
         var spreadLen = spreads.Length;
         if (spreadLen == 0)
+        {
             return;
+        }
 
         var partyWS = Raid.WithSlot(false, true, true);
         var partylen = partyWS.Length;
@@ -70,7 +80,9 @@ sealed class Hydrobullet(BossModule module) : Components.SpreadFromCastTargets(m
         {
             var playerSlot = partyWS[i].Item1;
             if (!_targets[playerSlot] || slot == playerSlot)
+            {
                 continue;
+            }
 
             var player = partyWS[i].Item2;
             hints.Add("Spread!", actor.DistanceToPoint(player.Position) <= SpreadRadius);
@@ -79,12 +91,16 @@ sealed class Hydrobullet(BossModule module) : Components.SpreadFromCastTargets(m
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (!_targets[slot])
+        {
             return;
+        }
 
         var spreads = CollectionsMarshal.AsSpan(ActiveSpreads);
         var spreadLen = spreads.Length;
         if (spreadLen == 0)
+        {
             return;
+        }
 
         var partyWS = Raid.WithSlot(false, true, true);
         var partylen = partyWS.Length;
@@ -92,7 +108,9 @@ sealed class Hydrobullet(BossModule module) : Components.SpreadFromCastTargets(m
         {
             var playerSlot = partyWS[i].Item1;
             if (!_targets[playerSlot] || slot == playerSlot)
+            {
                 continue;
+            }
 
             var player = partyWS[i].Item2;
             hints.AddForbiddenZone(new AOEShapeCircle(SpreadRadius), player.Position, activation: _activation);
@@ -102,7 +120,10 @@ sealed class Hydrobullet(BossModule module) : Components.SpreadFromCastTargets(m
     public override void DrawArenaForeground(int pcSlot, Actor pc)
     {
         if (!_targets[pcSlot])
+        {
             return;
+        }
+
         base.DrawArenaForeground(pcSlot, pc);
     }
     public override void OnCastFinished(Actor caster, ActorCastInfo spell)
@@ -199,7 +220,9 @@ sealed class NearFarTide(BossModule module) : Components.GenericAOEs(module)
         var len = aoes.Length;
 
         if (len == 0)
+        {
             return [];
+        }
 
         return aoes[..1];
     }
@@ -247,7 +270,9 @@ sealed class EchoedSerenade(BossModule module) : Components.GenericAOEs(module)
         var len = aoes.Length;
 
         if (len == 0)
+        {
             return [];
+        }
 
         var firstAct = aoes[0].Activation;
         var count = 1;
@@ -277,13 +302,17 @@ sealed class EchoedSerenade(BossModule module) : Components.GenericAOEs(module)
                 _ => []
             };
             if (group.Count == 0)
+            {
                 return;
+            }
 
             var actors = CollectionsMarshal.AsSpan(group);
             var actorlen = actors.Length;
 
             if (actorlen == 0)
+            {
                 return;
+            }
 
             for (var i = 0; i < actorlen; ++i)
             {
@@ -367,7 +396,9 @@ sealed class SunkenTreasure(BossModule module) : Components.GenericAOEs(module)
         var len = aoes.Length;
 
         if (len == 0)
+        {
             return [];
+        }
 
         var firstAct = aoes[0].Activation;
         var count = 1;
