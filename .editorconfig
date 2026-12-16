@@ -369,3 +369,8 @@ dotnet_naming_style.begins_with_i.required_prefix = I
 dotnet_naming_style.begins_with_i.required_suffix = 
 dotnet_naming_style.begins_with_i.word_separator = 
 dotnet_naming_style.begins_with_i.capitalization = pascal_case
+
+# upstream's DSR P6 NAUR assignments (PR #1414) were written while the LINQ ban was off and merged after the big update turned it back on,
+# so upstream main doesn't build; exempt just this file (as the removed autorotation files used to be) until upstream rewrites it
+[BossMod/Modules/Endwalker/Ultimate/DSW2/P6WrothAssignments.cs]
+dotnet_diagnostic.RS0030.severity = none
